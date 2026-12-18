@@ -1,0 +1,71 @@
+{
+    "suricata": {
+        "requests": 57,
+        "limit_60s": 10,
+        "by_ip": [
+            {
+                "ip": "192.168.1.23",
+                "total": 16,
+                "peak_60s": 16,
+                "alert": true
+            },
+            {
+                "ip": "192.168.1.41",
+                "total": 12,
+                "peak_60s": 10,
+                "alert": true
+            },
+            {
+                "ip": "192.168.1.15",
+                "total": 14,
+                "peak_60s": 8,
+                "alert": false
+            },
+            {
+                "ip": "192.168.1.38",
+                "total": 8,
+                "peak_60s": 6,
+                "alert": false
+            },
+            {
+                "ip": "192.168.1.12",
+                "total": 5,
+                "peak_60s": 3,
+                "alert": false
+            },
+            {
+                "ip": "192.168.1.46",
+                "total": 2,
+                "peak_60s": 1,
+                "alert": false
+            }
+        ]
+    },
+    "vulners": {
+        "source": "vulners.json",
+        "cvss_limit": 7.0,
+        "bulletins": [
+            {
+                "id": "CVE-2024-23622",
+                "cvss": 10.0,
+                "alert": true
+            },
+            {
+                "id": "CVE-2024-23625",
+                "cvss": 9.8,
+                "alert": true
+            },
+            {
+                "id": "USN-4925-1",
+                "cvss": 5.3,
+                "alert": false
+            }
+        ]
+    },
+    "alerts": [
+        "192.168.1.23 - 16 DNS-запросов за 60 секунд",
+        "192.168.1.41 - 10 DNS-запросов за 60 секунд",
+        "CVE-2024-23622 - оценка CVSS 10.0 из 10",
+        "CVE-2024-23625 - оценка CVSS 9.8 из 10"
+    ]
+}

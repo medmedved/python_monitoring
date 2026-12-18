@@ -1,0 +1,32 @@
+{
+    "CVE-2024-23622": {
+        "id": "CVE-2024-23622",
+        "cvss": {
+            "score": 10.0,
+            "severity": "CRITICAL",
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+            "source": "xi"
+        }
+    },
+    "CVE-2024-23625": {
+        "id": "CVE-2024-23625",
+        "cvss": {
+            "score": 9.8,
+            "severity": "CRITICAL",
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "source": "nvd"
+        }
+    },
+    "USN-4925-1": {
+        "id": "USN-4925-1",
+        "cvss": {
+            "score": 5.3,
+            "severity": "MEDIUM",
+            "version": "3.1",
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N",
+            "source": "nvd"
+        }
+    }
+}
