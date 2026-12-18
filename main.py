@@ -1,137 +1,146 @@
+import argparse
+import csv
 import json
+import logging
 import os
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-import pandas as pd
-import requests
-from matplotlib.ticker import MaxNLocator
+from analysis import LEVELS, analyze_dns, correlate
+from charts import draw_dns, draw_risks
+from sources import load_vulners, read_events
 
-plt.switch_backend("Agg")
 
 FOLDER = Path(__file__).resolve().parent
-VULNERS_URL = "https://vulners.com/api/v3/search/id/"
-DNS_LIMIT = 10
-CVSS_LIMIT = 7.0
 
 
-def analyze_dns():
-    rows = []
-    with open(FOLDER / "eve.jsonl", encoding="utf-8") as file:
-        for line in file:
-            if not line.strip():
-                continue
-            event = json.loads(line)
-            if event.get("event_type") != "dns":
-                continue
-            # В Suricata 7 запрос называется query, в Suricata 8 - request.
-            if event["dns"]["type"] in ("request", "query"):
-                rows.append([event["src_ip"], event["timestamp"]])
+def settings():
+    parser = argparse.ArgumentParser(description="Анализ журнала Suricata и данных Vulners")
+    parser.add_argument("--log", "--log-file", type=Path, help="Путь к журналу Suricata")
+    parser.add_argument("--dns-limit", type=int, help="Порог DNS-запросов за 60 секунд")
+    parser.add_argument("--cvss", "--cvss-threshold", type=float, help="Порог CVSS от 0 до 10")
+    parser.add_argument("--format", choices=["json", "csv"], help="Формат отчета")
+    parser.add_argument("--offline", action="store_true", help="Не обращаться к сети")
+    args = parser.parse_args()
 
-    dns = pd.DataFrame(rows, columns=["ip", "time"])
-    dns["time"] = pd.to_datetime(dns["time"], utc=True)
-    dns = dns.sort_values("time").set_index("time")
+    cfg = json.loads((FOLDER / "config.example.json").read_text(encoding="utf-8-sig"))
+    local = FOLDER / "config.json"
+    if local.exists():
+        try:
+            cfg.update(json.loads(local.read_text(encoding="utf-8-sig")))
+        except (ValueError, TypeError, OSError):
+            parser.error("Не удалось прочитать config.json. Проверьте формат настроек.")
+    cfg["vulners_api_key"] = os.getenv("VULNERS_API_KEY") or cfg["vulners_api_key"]
+    for field in ("log_path", "cache_path", "output_dir"):
+        cfg[field] = FOLDER / cfg[field]
+    if args.log is not None:
+        cfg["log_path"] = args.log.resolve()
+    if args.cvss is not None:
+        cfg["cvss_limit"] = args.cvss
+    if args.dns_limit is not None:
+        cfg["dns_limit"] = args.dns_limit
+    if args.format:
+        cfg["report_format"] = args.format
 
-    stats = []
-    for ip, group in dns.groupby("ip"):
-        # Для каждого запроса считаю, сколько их было за последние 60 секунд.
-        peak = int(group["ip"].rolling("60s").count().max())
-        stats.append({
-            "ip": ip,
-            "total": len(group),
-            "peak_60s": peak,
-            "alert": peak >= DNS_LIMIT
-        })
-    return sorted(stats, key=lambda row: row["peak_60s"], reverse=True)
-
-
-def get_scores():
-    with open(FOLDER / "vulners.json", encoding="utf-8") as file:
-        saved = json.load(file)
-
-    key = os.getenv("VULNERS_API_KEY")
-    try:
-        if key:
-            response = requests.post(
-                VULNERS_URL, headers={"X-Api-Key": key},
-                json={"id": list(saved), "fields": ["id", "cvss"]}, timeout=5
-            )
-            response.raise_for_status()
-            docs = response.json()["data"]["documents"]
-        else:
-            # Без ключа пробую открыть публичную JSON-карточку каждого бюллетеня.
-            docs = {}
-            for code in saved:
-                response = requests.get(VULNERS_URL, params={"id": code}, timeout=5)
-                response.raise_for_status()
-                docs[code] = response.json()["data"]["documents"][code]
-
-        scores = {code: float(docs[code]["cvss"]["score"]) for code in saved}
-        if not all(0 <= score <= 10 for score in scores.values()):
-            raise ValueError("Оценка CVSS вне диапазона")
-        return scores, "Vulners API"
-
-    except (requests.RequestException, KeyError, TypeError, ValueError):
-        # Если запрос не удался, беру весь набор оценок из одной сохраненной копии.
-        print("Не удалось обновить весь список. Использую сохраненные оценки Vulners.")
-        return {code: item["cvss"]["score"] for code, item in saved.items()}, "vulners.json"
+    if cfg["report_format"] not in ("json", "csv"):
+        parser.error("Формат должен быть json или csv")
+    if not 0 <= cfg["cvss_limit"] <= 10:
+        parser.error("Порог CVSS должен быть от 0 до 10")
+    if min(cfg["dns_limit"], cfg["timeout"], cfg["dns_cap"], cfg["alert_cap"]) <= 0:
+        parser.error("Лимиты и время ожидания должны быть положительными")
+    medium, high, critical = cfg["risk_limits"]
+    if not 0 < medium < high < critical <= 100:
+        parser.error("Проверьте границы уровней риска")
+    return cfg, args.offline
 
 
-def draw_chart(stats):
-    top = stats[:5]
-    ips = [row["ip"] for row in top]
-    peaks = [row["peak_60s"] for row in top]
-    colors = ["#c34532" if row["alert"] else "#28758a" for row in top]
+def setup_logging(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    console = logging.StreamHandler()
+    console.setLevel(logging.WARNING)
+    log = logging.FileHandler(folder / "monitoring.log", encoding="utf-8")
+    log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[log, console], format="%(message)s", force=True)
 
-    fig, ax = plt.subplots(figsize=(9, 4.5))
-    bars = ax.barh(ips, peaks, color=colors, height=0.58)
-    ax.invert_yaxis()
-    if not top:
-        ax.text(0.5, 0.5, "Нет DNS-запросов", transform=ax.transAxes, ha="center")
-    ax.bar_label(bars, padding=6, fontsize=11, fontweight="bold")
-    ax.axvline(DNS_LIMIT, color="#303b4f", linestyle="--", label=f"Порог срабатывания: {DNS_LIMIT}")
-    ax.set_xlim(0, max(peaks + [DNS_LIMIT]) * 1.17)
-    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_title("Топ-5 IP-адресов по числу DNS-запросов", loc="left", fontsize=16, pad=15)
-    ax.set_xlabel("Максимальное число запросов за 60 секунд", labelpad=9)
-    ax.spines[["top", "right", "left"]].set_visible(False)
-    ax.tick_params(axis="y", length=0, pad=8)
-    ax.legend(loc="lower right", frameon=False)
-    fig.tight_layout()
-    fig.savefig(FOLDER / "dns.png", dpi=160)
-    plt.close(fig)
+
+def respond(threats, folder):
+    # Файл уведомлений содержит сообщения только за последний запуск.
+    with (folder / "notifications.txt").open("w", encoding="utf-8") as file:
+        for row in threats:
+            level = row["risk_level"]
+            target = " / ".join(x for x in (row["ip"], row["cve"]) if x)
+            message = f'{target} - риск {level} ({row["risk_score"]:g} из 100)'
+            if level == "низкий":
+                row["action"] = "Запись в журнал"
+                logging.info(message)
+            elif level == "средний":
+                row["action"] = "Предупреждение в консоли"
+                logging.warning("[Проверить] " + message)
+            else:
+                row["action"] = "Локальное уведомление"
+                if level == "критический" and row["ip"]:
+                    row["action"] += " и имитация блокировки IP"
+                notice = f'{row["action"]}: {message}'
+                logging.warning(notice)
+                print(notice, file=file)
+
+
+def save_report(report, folder, fmt):
+    if fmt == "json":
+        with (folder / "report.json").open("w", encoding="utf-8") as file:
+            json.dump(report, file, ensure_ascii=False, indent=4)
+    else:
+        columns = ["ip", "cve", "bulletin", "cvss", "peak_60s", "alert_count",
+                   "matched", "risk_score", "risk_level", "action"]
+        with (folder / "report.csv").open("w", encoding="utf-8-sig", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(report["threats"])
 
 
 def main():
-    stats = analyze_dns()
+    cfg, offline = settings()
+    folder = cfg["output_dir"]
+    setup_logging(folder)
+    logging.info("Начало проверки")
+    dns, hits, skipped = read_events(cfg["log_path"])
+    stats = analyze_dns(dns, cfg["dns_limit"])
+    bulletins, source = load_vulners(cfg, offline)
+
+    # Сохраняю исходные срабатывания отдельно от итогового списка угроз.
     alerts = []
     for row in stats:
         if row["alert"]:
             alerts.append(f'{row["ip"]} - {row["peak_60s"]} DNS-запросов за 60 секунд')
+    for item in bulletins:
+        if item["alert"]:
+            alerts.append(f'{item["id"]} - оценка CVSS {item["cvss"]:.1f} из 10')
 
-    scores, source = get_scores()
-    bulletins = []
-    for code, score in scores.items():
-        bulletins.append({"id": code, "cvss": score, "alert": score >= CVSS_LIMIT})
-        if score >= CVSS_LIMIT:
-            alerts.append(f"{code} - оценка CVSS {score:.1f} из 10")
-
-    total = sum(row["total"] for row in stats)
-    print(f"DNS-запросов: {total}. IP-адресов: {len(stats)}.")
-    print(f"Бюллетеней Vulners: {len(bulletins)}. Источник: {source}.")
     for message in alerts:
-        print("[ВНИМАНИЕ]", message)
-    print("Всего предупреждений:", len(alerts))
+        logging.warning("[Базовое правило] " + message)
 
+    threats = correlate(stats, hits, bulletins, cfg)
+    counts = {level: 0 for level in LEVELS}
+    for row in threats:
+        counts[row["risk_level"]] += 1
+    respond(threats, folder)
     report = {
-        "suricata": {"requests": total, "limit_60s": DNS_LIMIT, "by_ip": stats},
-        "vulners": {"source": source, "cvss_limit": CVSS_LIMIT, "bulletins": bulletins},
-        "alerts": alerts
+        "suricata": {"requests": len(dns), "limit_60s": cfg["dns_limit"], "by_ip": stats,
+                     "cve_events": sum(hits.values()), "skipped": skipped},
+        "vulners": {"source": source, "cvss_limit": cfg["cvss_limit"], "bulletins": bulletins},
+        "alerts": alerts,
+        "risk_limits": cfg["risk_limits"],
+        "dns_cap": cfg["dns_cap"], "alert_cap": cfg["alert_cap"],
+        "risk_distribution": counts,
+        "threats": threats
     }
-    with open(FOLDER / "report.json", "w", encoding="utf-8") as file:
-        json.dump(report, file, ensure_ascii=False, indent=4)
-    draw_chart(stats)
-    print("Сохранены report.json и dns.png")
+    fmt = cfg["report_format"]
+    save_report(report, folder, fmt)
+    draw_dns(stats, cfg["dns_limit"], folder)
+    draw_risks(counts, folder)
+    print(f"DNS-запросов: {len(dns)}. Бюллетеней Vulners: {len(bulletins)} ({source}).")
+    print(f"Срабатываний базовых правил: {len(alerts)}. Угроз: {len(threats)}.")
+    print(f"Сохранены report.{fmt}, dns.png и risk.png.")
+    logging.info("Проверка завершена. Отчет report.%s. Распределение: %s", fmt, counts)
 
 
 if __name__ == "__main__":

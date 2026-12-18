@@ -39,7 +39,9 @@
                 "peak_60s": 1,
                 "alert": false
             }
-        ]
+        ],
+        "cve_events": 9,
+        "skipped": 0
     },
     "vulners": {
         "source": "vulners.json",
@@ -47,18 +49,30 @@
         "bulletins": [
             {
                 "id": "CVE-2024-23622",
+                "cves": [
+                    "CVE-2024-23622"
+                ],
                 "cvss": 10.0,
-                "alert": true
+                "alert": true,
+                "source": "vulners.json"
             },
             {
                 "id": "CVE-2024-23625",
+                "cves": [
+                    "CVE-2024-23625"
+                ],
                 "cvss": 9.8,
-                "alert": true
+                "alert": true,
+                "source": "vulners.json"
             },
             {
                 "id": "USN-4925-1",
+                "cves": [
+                    "CVE-2021-28963"
+                ],
                 "cvss": 5.3,
-                "alert": false
+                "alert": false,
+                "source": "vulners.json"
             }
         ]
     },
@@ -67,5 +81,92 @@
         "192.168.1.41 - 10 DNS-запросов за 60 секунд",
         "CVE-2024-23622 - оценка CVSS 10.0 из 10",
         "CVE-2024-23625 - оценка CVSS 9.8 из 10"
+    ],
+    "risk_limits": [
+        30,
+        50,
+        75
+    ],
+    "dns_cap": 20,
+    "alert_cap": 10,
+    "risk_distribution": {
+        "низкий": 1,
+        "средний": 2,
+        "высокий": 2,
+        "критический": 1
+    },
+    "threats": [
+        {
+            "ip": "192.168.1.23",
+            "cve": "CVE-2024-23622",
+            "bulletin": "CVE-2024-23622",
+            "cvss": 10.0,
+            "peak_60s": 16,
+            "alert_count": 3,
+            "matched": true,
+            "risk_score": 85.0,
+            "risk_level": "критический",
+            "action": "Локальное уведомление и имитация блокировки IP"
+        },
+        {
+            "ip": "192.168.1.41",
+            "cve": "CVE-2024-23625",
+            "bulletin": "CVE-2024-23625",
+            "cvss": 9.8,
+            "peak_60s": 10,
+            "alert_count": 2,
+            "matched": true,
+            "risk_score": 71.0,
+            "risk_level": "высокий",
+            "action": "Локальное уведомление"
+        },
+        {
+            "ip": "192.168.1.38",
+            "cve": "CVE-2024-23625",
+            "bulletin": "CVE-2024-23625",
+            "cvss": 9.8,
+            "peak_60s": 6,
+            "alert_count": 1,
+            "matched": true,
+            "risk_score": 62.0,
+            "risk_level": "высокий",
+            "action": "Локальное уведомление"
+        },
+        {
+            "ip": "192.168.1.15",
+            "cve": "CVE-2021-28963",
+            "bulletin": "USN-4925-1",
+            "cvss": 5.3,
+            "peak_60s": 8,
+            "alert_count": 1,
+            "matched": true,
+            "risk_score": 43.5,
+            "risk_level": "средний",
+            "action": "Предупреждение в консоли"
+        },
+        {
+            "ip": "192.168.1.12",
+            "cve": "CVE-2021-28963",
+            "bulletin": "USN-4925-1",
+            "cvss": 5.3,
+            "peak_60s": 3,
+            "alert_count": 1,
+            "matched": true,
+            "risk_score": 33.5,
+            "risk_level": "средний",
+            "action": "Предупреждение в консоли"
+        },
+        {
+            "ip": "192.168.1.46",
+            "cve": "CVE-2021-28963",
+            "bulletin": "USN-4925-1",
+            "cvss": 5.3,
+            "peak_60s": 1,
+            "alert_count": 1,
+            "matched": true,
+            "risk_score": 29.5,
+            "risk_level": "низкий",
+            "action": "Запись в журнал"
+        }
     ]
 }

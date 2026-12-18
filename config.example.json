@@ -1,0 +1,14 @@
+{
+    "log_path": "eve.jsonl",
+    "cache_path": "vulners.json",
+    "output_dir": ".",
+    "report_format": "json",
+    "vulners_api_key": "",
+    "timeout": 5,
+    "bulletin_ids": ["CVE-2024-23622", "CVE-2024-23625", "USN-4925-1"],
+    "dns_limit": 10,
+    "cvss_limit": 7.0,
+    "dns_cap": 20,
+    "alert_cap": 10,
+    "risk_limits": [30, 50, 75]
+}

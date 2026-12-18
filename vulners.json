@@ -7,7 +7,10 @@
             "version": "3.1",
             "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
             "source": "xi"
-        }
+        },
+        "cvelist": [
+            "CVE-2024-23622"
+        ]
     },
     "CVE-2024-23625": {
         "id": "CVE-2024-23625",
@@ -17,7 +20,10 @@
             "version": "3.1",
             "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
             "source": "nvd"
-        }
+        },
+        "cvelist": [
+            "CVE-2024-23625"
+        ]
     },
     "USN-4925-1": {
         "id": "USN-4925-1",
@@ -27,6 +33,9 @@
             "version": "3.1",
             "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N",
             "source": "nvd"
-        }
+        },
+        "cvelist": [
+            "CVE-2021-28963"
+        ]
     }
 }
